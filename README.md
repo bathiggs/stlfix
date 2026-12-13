@@ -128,6 +128,29 @@ find . -name '*.stl' -exec stlfix -q {} +          # fix a whole tree
 | Untangles shredded meshes from cuts/booleans | ✓ (rebuild) | – | manual | varies; some are Windows-only |
 | Keeps intentional hollows | ✓ | – | manual | varies |
 
+### Known limitations
+
+- **The rebuild step trades a little sharpness for reliability.** Edges soften by about half the
+  rebuild's detail size. That's about 0.05 mm on typical parts and grows on very large ones
+  (stlfix prints the detail size it used). Features thinner than that size can disappear.
+- **The rebuild step is heavier.** It can take up to a minute, use a few GB of memory on large or
+  complex parts, and produce more triangles (and a bigger file) than the original.
+- **Big holes are patched flat.** Holes are closed with a simple fan of triangles, which suits
+  the usual missing-triangle holes. A large hole in a curved surface gets a flat patch, not a
+  smooth one.
+- **Parts that touch only along an edge or a point** can't be made fully valid, because that
+  contact is non-manifold by nature. stlfix tells you when this happens; overlap them slightly
+  (0.1 mm or more) in your CAD program or slicer.
+- **In 3MF files, only the mesh is replaced.** Painted colors, seams or supports on a
+  *repaired* part are reset (parts that were already clean keep theirs). Other 3MF extensions
+  such as textures or per-triangle materials aren't preserved on repaired parts either.
+- **OBJ textures and materials are dropped**, since the output is an STL.
+- **Units are taken as millimetres**, which is what nearly all slicers assume.
+- **Platforms:** tested on macOS and Linux. Windows should work under WSL but
+  isn't tested.
+
+Found another one? [Open an issue](https://gitlab.com/bathiggs/stlfix/-/issues/new).
+
 ### Things stlfix deliberately doesn't do
 
 Orientation, supports, hollowing, drain holes, bed fitting and slicing belong to your slicer,
