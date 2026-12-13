@@ -2,7 +2,8 @@
 
 [![tests](https://gitlab.com/bathiggs/stlfix/badges/main/pipeline.svg)](https://gitlab.com/bathiggs/stlfix/-/pipelines)
 [![release](https://gitlab.com/bathiggs/stlfix/-/badges/release.svg)](https://gitlab.com/bathiggs/stlfix/-/releases)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/stlfix.svg)](https://pypi.org/project/stlfix/)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://gitlab.com/bathiggs/stlfix/-/blob/main/LICENSE)
 
 Repair broken 3D-printing meshes from the command line.
 
@@ -23,7 +24,7 @@ and any printer, FDM or resin.
 A 120 mm fan cover that was cut and filled in Bambu Studio. **Before**, the slicer reports
 2,714 non-manifold edges, 252 open edges and reversed faces, and asks for a third-party repair tool:
 
-![Bambu Studio showing 2714 non-manifold edges, 252 open edges and reversed faces](docs/before.png)
+![Bambu Studio showing 2714 non-manifold edges, 252 open edges and reversed faces](https://gitlab.com/bathiggs/stlfix/-/raw/main/docs/before.png)
 
 stlfix finds the mesh too shredded to patch, so it rebuilds it:
 
@@ -48,7 +49,7 @@ fixed	outlet_cover.3mf	outlet_cover_fixed.3mf
 **After**, no errors. Same size, screw holes intact, and the volume matches the intended
 part (57,203 mm³; the broken mesh's 59,437 mm³ was inflated by overlapping slivers):
 
-![Bambu Studio showing the repaired part with no errors](docs/after.png)
+![Bambu Studio showing the repaired part with no errors](https://gitlab.com/bathiggs/stlfix/-/raw/main/docs/after.png)
 
 (Output shortened. stlfix's own counts differ slightly from Bambu's because it first welds
 duplicate points and drops zero-size slivers.)
@@ -96,11 +97,24 @@ Each saved file is read back and re-checked before stlfix reports success.
 
 ## Install (macOS or Linux)
 
+If you already use [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/), install
+stlfix from [PyPI](https://pypi.org/project/stlfix/):
+
+```sh
+pipx install stlfix        # or: uv tool install stlfix
+```
+
+Update later with `pipx upgrade stlfix` (or `uv tool upgrade stlfix`). Plain `pip install stlfix`
+works inside a virtual environment; on many Macs and Linux systems pip refuses to install into
+the system Python, which is why pipx or uv is the easy route.
+
+Not a Python user? The one-line installer sets everything up for you, including Python if needed:
+
 ```sh
 curl -fsSL https://gitlab.com/bathiggs/stlfix/-/raw/main/install-stlfix.sh | sh
 ```
 
-(Prefer to read an install script before running it? It's [install-stlfix.sh](install-stlfix.sh),
+(Prefer to read an install script before running it? It's [install-stlfix.sh](https://gitlab.com/bathiggs/stlfix/-/blob/main/install-stlfix.sh),
 about 80 lines of plain shell.)
 
 This creates a private Python environment in `~/.stlfix` (your system Python is untouched) and a
@@ -200,7 +214,8 @@ message and the stlfix output, and attach the file if you can share it.
 ## Privacy
 
 stlfix works entirely on your computer. It never uploads your models. The only time it goes
-online is `--update`, which downloads the newest `stlfix.py` from this repository.
+online is `--update`, which downloads the newest `stlfix.py` from this repository
+(if you installed with pipx, uv or pip, that tool handles updates instead).
 
 ## Development
 
@@ -212,13 +227,14 @@ Tests live in `tests/` and run on GitLab CI on every push (`.gitlab-ci.yml`). To
 ```
 
 Dependency versions are pinned in `requirements.txt`, and the installer and CI both use it.
-See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [CHANGELOG.md](CHANGELOG.md)
+See [CONTRIBUTING.md](https://gitlab.com/bathiggs/stlfix/-/blob/main/CONTRIBUTING.md) to propose a change and [CHANGELOG.md](https://gitlab.com/bathiggs/stlfix/-/blob/main/CHANGELOG.md)
 for what changed between versions.
 
 ## Uninstall
 
 ```sh
-rm -rf ~/.stlfix ~/.local/bin/stlfix
+pipx uninstall stlfix                      # if you used pipx (or: uv tool uninstall stlfix)
+rm -rf ~/.stlfix ~/.local/bin/stlfix       # if you used the one-line installer
 ```
 
 ## Credits

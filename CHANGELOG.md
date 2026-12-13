@@ -6,9 +6,17 @@ All notable changes to stlfix are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-13
+
 ### Added
+- stlfix is now on PyPI: `pipx install stlfix` or `uv tool install stlfix`.
+- Pushing a version tag publishes to PyPI automatically from GitLab CI (Trusted Publishing,
+  no stored passwords or tokens). CI also builds and checks the package on every push.
 - README: a "Known limitations" section.
 - README: a before/after example with Bambu Studio screenshots.
+
+### Changed
+- `stlfix --update` explains how to upgrade when stlfix was installed with pipx, uv or pip.
 
 ## [2.1.0] - 2026-12-13
 

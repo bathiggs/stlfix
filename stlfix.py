@@ -578,7 +578,7 @@ def expand(args):
 
 # ---------- self-update ----------
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 # Where `stlfix --update` gets the newest version.
 UPDATE_URL = os.environ.get(
     "STLFIX_UPDATE_URL", "https://gitlab.com/bathiggs/stlfix/-/raw/main/stlfix.py")
@@ -588,6 +588,15 @@ def self_update():
     import re
     import ssl
     import urllib.request
+    me = Path(__file__).resolve()
+    if "site-packages" in me.parts or "dist-packages" in me.parts:
+        # Installed as a package (pipx, uv or pip): let that tool do updates.
+        log(f"You have stlfix {__version__}, installed as a Python package. Update it with")
+        log("the tool you installed it with:")
+        log("  pipx upgrade stlfix")
+        log("  uv tool upgrade stlfix")
+        log("  pip install --upgrade stlfix")
+        return 0
     log(f"You have stlfix {__version__}. Checking for a newer version...")
     try:
         import certifi
@@ -608,7 +617,6 @@ def self_update():
     if tuple(map(int, new.split("."))) <= tuple(map(int, __version__.split("."))):
         log(f"✓ Already up to date ({__version__}).")
         return 0
-    me = Path(__file__).resolve()
     me.with_suffix(".py.bak").write_text(me.read_text())
     me.write_text(text)
     log(f"✓ Updated {__version__} → {new}. (Previous version saved as {me.name}.bak)")
