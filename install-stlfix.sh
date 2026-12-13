@@ -61,13 +61,6 @@ exec "$DEST/bin/python" -W ignore "$DEST/stlfix.py" "\$@"
 LAUNCHER
 chmod +x "$BIN/stlfix"
 
-# Older versions used an alias in ~/.zshrc; remove it so the command above is used.
-for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile"; do
-  if [ -f "$rc" ] && grep -q "alias stlfix=" "$rc"; then
-    grep -v "alias stlfix=" "$rc" > "$rc.stlfix-tmp" && cat "$rc.stlfix-tmp" > "$rc" && rm -f "$rc.stlfix-tmp"
-  fi
-done
-
 # Make sure ~/.local/bin is on PATH for future terminals.
 case ":$PATH:" in
   *":$BIN:"*) ON_PATH=1 ;;

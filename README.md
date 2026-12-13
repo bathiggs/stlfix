@@ -80,10 +80,26 @@ stlfix -q --check ~/Downloads | grep -v '^clean'   # which downloads need repair
 find . -name '*.stl' -exec stlfix -q {} +          # fix a whole tree
 ```
 
+### How it compares
+
+| | stlfix | ADMesh | MeshLab / Blender / Meshmixer | Slicer's built-in repair |
+|---|---|---|---|---|
+| Command line, scriptable | ✓ | ✓ | – (GUI) | – |
+| STL / OBJ | ✓ | STL only | ✓ | ✓ |
+| Repairs 3MF in place, keeps plates & settings | ✓ | – | – | – |
+| Untangles shredded meshes from cuts/booleans | ✓ (rebuild) | – | manual | varies; some are Windows-only |
+| Keeps intentional hollows | ✓ | – | manual | varies |
+
 ### Things stlfix deliberately doesn't do
 
 Orientation, supports, hollowing, drain holes, bed fitting and slicing belong to your slicer,
 and every major slicer already does them well. stlfix just makes sure the mesh it receives is valid.
+
+## Reporting a problem
+
+If stlfix can't fix a file, or the result looks wrong, please
+[open an issue](https://gitlab.com/bathiggs/stlfix/-/issues/new). Include the slicer's error
+message and the stlfix output, and attach the file if you can share it.
 
 ## Development
 

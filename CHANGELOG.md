@@ -4,6 +4,16 @@ All notable changes to stlfix are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-13
+
+### Removed
+- The installer no longer edits shell startup files to remove the alias that 1.x versions
+  created. If you installed 1.x, delete the `alias stlfix=` line from `~/.zshrc` yourself.
+
+### Added
+- README: a "How it compares" table and a "Reporting a problem" section.
+- An issue template for repair problems.
+
 ## [2.0.0] - 2026-12-13
 
 stlfix now focuses on one job: repairing meshes, for any slicer and any printer.
@@ -25,7 +35,7 @@ stlfix now focuses on one job: repairing meshes, for any slicer and any printer.
 ### Changed
 - The installer now works on macOS and Linux with zsh, bash, fish or sh. It installs a real
   `stlfix` command in `~/.local/bin` instead of a shell alias, so it also works from scripts,
-  `find -exec` and `xargs`. The old alias is removed automatically.
+  `find -exec` and `xargs`.
 - The progress spinner only appears in an interactive terminal.
 
 ## [1.2.0] - 2026-12-13
