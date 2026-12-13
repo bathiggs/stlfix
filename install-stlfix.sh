@@ -12,7 +12,6 @@ RAW="https://gitlab.com/bathiggs/stlfix/-/raw/main"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="${STLFIX_HOME:-$HOME/.stlfix}"
 BIN="$HOME/.local/bin"
-PKGS="trimesh pymeshfix manifold3d scipy networkx numpy lxml scikit-image fast-simplification rtree certifi"
 
 trap '[ $? -ne 0 ] && echo "✗ Install did not finish. Copy everything above into an issue at https://gitlab.com/bathiggs/stlfix/-/issues"' EXIT
 
@@ -30,12 +29,19 @@ fi
 
 echo "Setting up in $DEST (takes a minute or two)..."
 rm -rf "$DEST" "$DEST-boot"
+mkdir -p "$DEST.tmp"
+if [ "$(basename "$0")" = "install-stlfix.sh" ] && [ -f "$HERE/requirements.txt" ]; then
+  cp "$HERE/requirements.txt" "$DEST.tmp/requirements.txt"
+else
+  curl -fsSL "$RAW/requirements.txt" -o "$DEST.tmp/requirements.txt"
+fi
+REQ="$DEST.tmp/requirements.txt"
 if [ -z "$FORCE_UV" ] && python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
   echo "[1/3] Creating a private Python environment..."
   python3 -m venv "$DEST"
   "$DEST/bin/pip" install --quiet --disable-pip-version-check --upgrade pip
   echo "[2/3] Downloading mesh libraries (the slow part)..."
-  "$DEST/bin/pip" install --disable-pip-version-check --progress-bar on $PKGS
+  "$DEST/bin/pip" install --disable-pip-version-check --progress-bar on -r "$REQ"
 else
   # The system Python is too old, so fetch a private, newer one with uv.
   echo "Your Python is older than 3.10, so stlfix gets its own (your system Python is untouched)."
@@ -44,10 +50,12 @@ else
   "$DEST-boot/bin/pip" install --quiet --disable-pip-version-check uv
   "$DEST-boot/bin/uv" venv --python 3.12 "$DEST"
   echo "[2/3] Downloading mesh libraries (the slow part)..."
-  "$DEST-boot/bin/uv" pip install --python "$DEST/bin/python" $PKGS
+  "$DEST-boot/bin/uv" pip install --python "$DEST/bin/python" -r "$REQ"
   rm -rf "$DEST-boot"
 fi
 
+cp "$REQ" "$DEST/requirements.txt"
+rm -rf "$DEST.tmp"
 echo "[3/3] Installing the stlfix command..."
 if [ "$(basename "$0")" = "install-stlfix.sh" ] && [ -f "$HERE/stlfix.py" ]; then
   cp "$HERE/stlfix.py" "$DEST/stlfix.py"

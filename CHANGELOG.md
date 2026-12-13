@@ -7,7 +7,10 @@ All notable changes to stlfix are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- README: a "Why stlfix?" section and status badges (tests, release, license).
+- README: a "Why stlfix?" section, status badges, credits (including that stlfix is written
+  with Claude's help), a privacy note and a licensing note about dependencies.
+- `requirements.txt` with tested, pinned dependency versions, used by the installer and CI.
+- `CONTRIBUTING.md`.
 
 ## [2.0.1] - 2026-12-13
 

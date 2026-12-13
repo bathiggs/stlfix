@@ -58,6 +58,9 @@ Each saved file is read back and re-checked before stlfix reports success.
 curl -fsSL https://gitlab.com/bathiggs/stlfix/-/raw/main/install-stlfix.sh | sh
 ```
 
+(Prefer to read an install script before running it? It's [install-stlfix.sh](install-stlfix.sh),
+about 80 lines of plain shell.)
+
 This creates a private Python environment in `~/.stlfix` (your system Python is untouched) and a
 `stlfix` command in `~/.local/bin`, which is added to your `PATH` if needed. Open a new terminal
 afterwards. On macOS, if you're asked to install the command line developer tools, click Install
@@ -129,6 +132,11 @@ If stlfix can't fix a file, or the result looks wrong, please
 [open an issue](https://gitlab.com/bathiggs/stlfix/-/issues/new). Include the slicer's error
 message and the stlfix output, and attach the file if you can share it.
 
+## Privacy
+
+stlfix works entirely on your computer. It never uploads your models. The only time it goes
+online is `--update`, which downloads the newest `stlfix.py` from this repository.
+
 ## Development
 
 Tests live in `tests/` and run on GitLab CI on every push (`.gitlab-ci.yml`). To run them locally:
@@ -138,7 +146,9 @@ Tests live in `tests/` and run on GitLab CI on every push (`.gitlab-ci.yml`). To
 ~/.stlfix/bin/python -m pytest -q tests
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed between versions.
+Dependency versions are pinned in `requirements.txt`, and the installer and CI both use it.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to propose a change and [CHANGELOG.md](CHANGELOG.md)
+for what changed between versions.
 
 ## Uninstall
 
@@ -146,6 +156,22 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed between versions.
 rm -rf ~/.stlfix ~/.local/bin/stlfix
 ```
 
+## Credits
+
+stlfix was designed and is maintained by bathiggs, and written with the help of
+[Claude](https://claude.ai) (Anthropic) as a coding assistant. Every change is checked by the
+automated test suite before release.
+
+It stands on the shoulders of these libraries:
+[trimesh](https://trimesh.org) (MIT),
+[PyMeshFix](https://github.com/pyvista/pymeshfix) / MeshFix by Marco Attene (AGPL-3.0),
+[Manifold](https://github.com/elalish/manifold) (Apache-2.0),
+[scikit-image](https://scikit-image.org) (BSD),
+[fast-simplification](https://github.com/pyvista/fast-simplification) (MIT),
+NumPy, SciPy, lxml, Rtree and NetworkX.
+
 ## License
 
-MIT. See `LICENSE`.
+stlfix's own code is MIT licensed (see `LICENSE`). Note that it uses PyMeshFix, which is
+AGPL-3.0, so the installed program as a whole falls under the AGPL's terms when you
+redistribute it.
