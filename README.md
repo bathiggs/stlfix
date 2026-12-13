@@ -1,5 +1,9 @@
 # stlfix
 
+[![tests](https://gitlab.com/bathiggs/stlfix/badges/main/pipeline.svg)](https://gitlab.com/bathiggs/stlfix/-/pipelines)
+[![release](https://gitlab.com/bathiggs/stlfix/-/badges/release.svg)](https://gitlab.com/bathiggs/stlfix/-/releases)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Repair broken 3D-printing meshes from the command line.
 
 `stlfix` does one thing: it takes a model that your slicer flags with errors such as
@@ -13,6 +17,30 @@ and any printer, FDM or resin.
   fixes the badly shredded meshes that cuts and booleans can leave behind.
 - Keeps intentional hollows hollow.
 - Never modifies the input file.
+
+## Why stlfix?
+
+Plenty of tools can repair a mesh. stlfix was built for the cases where they fall short.
+
+- **It handles 3MF properly.** Most repair tools only read STL, or they flatten a 3MF into
+  bare geometry. stlfix repairs the meshes inside the 3MF and leaves everything else
+  untouched: plates, print settings, filament assignments and other parts. You open the fixed
+  file in your slicer and carry on.
+- **It fixes meshes that other tools give up on.** Cutting a part and filling it, or running a
+  mesh boolean, can leave hundreds of overlapping slivers. Patch-style repair tools stall or
+  make it worse on those. stlfix notices when patching won't work and rebuilds the solid from
+  what's actually inside it, staying within about 0.05 mm of the original.
+- **It checks its own work.** Every saved file is read back the way a slicer reads it and
+  re-checked before stlfix calls it fixed. If it can't fully fix something, it says so instead
+  of quietly handing you a half-repaired file.
+- **It doesn't need a particular OS or slicer.** Some slicers' built-in "fix model" only works on
+  Windows or through an online service. stlfix runs locally on macOS and Linux, and its output
+  works in any slicer.
+- **It's a proper command-line tool.** One result line per file on stdout, progress on stderr,
+  and meaningful exit codes. Fix a whole folder, use it in `find`/`xargs`, or put it in a
+  script or a CI job.
+- **It does one thing.** No orienting, supporting or slicing; your slicer already does those well.
+  stlfix only makes sure the mesh you hand your slicer is valid.
 
 ## How it repairs
 
