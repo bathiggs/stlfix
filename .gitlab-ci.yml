@@ -1,0 +1,6 @@
+# Runs the test suite on every push.
+test:
+  image: python:3.12-slim
+  script:
+    - pip install --quiet --disable-pip-version-check trimesh pymeshfix manifold3d scipy networkx numpy lxml scikit-image fast-simplification rtree certifi pytest
+    - pytest -q tests

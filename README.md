@@ -33,6 +33,7 @@ stlfix ~/Downloads/vent.3mf              fix inside a 3MF (plates and settings k
 stlfix ~/Downloads/models                fix every .stl/.3mf/.obj in a folder
 stlfix --check ~/Downloads/models        just report, don't write anything
 stlfix --resin ~/Downloads/mini.stl      resin checks for the Photon
+stlfix --resin --hollow 2 --orient mini.stl   hollow to 2 mm walls, add drain holes, best tilt
 stlfix --update                          get the newest version
 stlfix --help                            all options
 ```
@@ -46,7 +47,19 @@ What it tells you:
   a drain hole and a vent hole.
 - With several files, a summary table at the end.
 
+Extras:
+- **`--hollow 2`** hollows a solid part to 2 mm walls (any thickness from 0.5 to 20) and drills
+  a 3 mm drain hole at the bottom of each hollow and a vent hole at the top. It tells you how much
+  resin that saves. Meant for resin printing; FDM slicers already use infill.
+- **`--orient`** tries 500 rotations and picks the one that needs the least support. FDM favours
+  laying big flat faces on the bed. With `--resin` it favours a tilt that avoids big flat layers (suction).
+  For STLs the rotation is applied to the saved file. For 3MFs it prints the angles to type into your slicer.
+
 Files that are already clean are left alone, with no `_fixed` copy written.
+
+## Development
+Tests live in `tests/` and run automatically on GitLab on every push (see `.gitlab-ci.yml`).
+To run them yourself: `~/.stlfix/bin/python -m pip install pytest && ~/.stlfix/bin/python -m pytest -q tests`
 
 ## Uninstall
 `rm -rf ~/.stlfix` and delete the `alias stlfix=` line from `~/.zshrc`.

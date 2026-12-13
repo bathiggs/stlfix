@@ -189,24 +189,19 @@ def quick_repair(mesh):
     return fixed
 
 
-def rebuild_solid(mesh, max_cells=6e7):
-    """Heavy-duty fix: re-create the part as one clean solid.
+def occupancy(mesh, max_cells=6e7, min_pitch=0.05):
+    """Voxelize: which small cubes are inside the part.
 
-    Works out what is inside the part by counting surfaces crossed along
-    vertical lines (so overlapping or duplicated faces don't matter), then
-    wraps a fresh surface around it. Edges get softened by about half the
-    detail size, which is far below what a 0.4 mm nozzle can print.
+    Counts surfaces crossed along straight lines (so overlapping or
+    duplicated faces don't matter) in all three directions and takes the
+    majority. Returns (grid, lowest corner, cell size per axis).
     """
-    from skimage import measure
-    import fast_simplification
-
     lo, hi = mesh.bounds
     ext = hi - lo
-    target = max(0.05, float((np.prod(ext + 0.2) / max_cells) ** (1 / 3)))
+    target = max(min_pitch, float((np.prod(ext + 0.2) / max_cells) ** (1 / 3)))
     # Fit a whole number of cells along each side so the outer size is exact.
     nx, ny, nz = np.maximum(np.ceil(ext / target).astype(int), 1)
     px, py, pz = ext / np.array([nx, ny, nz])
-    pitch = float(max(px, py, pz))
 
     centers = [lo[k] + (np.arange(n) + 0.5) * p
                for k, (n, p) in enumerate(zip((nx, ny, nz), (px, py, pz)))]
@@ -261,17 +256,20 @@ def rebuild_solid(mesh, max_cells=6e7):
     votes = inside_along(0).astype(np.uint8)
     votes += inside_along(1)
     votes += inside_along(2)
-    occ = votes >= 2
-    del votes
-    if not occ.any():
-        return None, pitch
+    return votes >= 2, lo, np.array([px, py, pz])
+
+
+def surface_from_grid(occ, lo, cell, keep_faces):
+    """Wrap a clean, simplified surface around a voxel grid."""
+    from skimage import measure
+    import fast_simplification
+
     occ = np.pad(occ, 1)
     verts, faces, _, _ = measure.marching_cubes(occ.astype(np.float32), 0.5)
     del occ
-    verts = (verts - 0.5) * np.array([px, py, pz]) + lo
+    verts = (verts - 0.5) * cell + lo
     # The raw result has millions of tiny triangles; thin it out. Gentler
     # settings are tried if a pass pinches the surface anywhere.
-    keep_faces = max(100_000, 3 * len(mesh.faces))
     out = None
     if len(faces) > keep_faces:
         for agg in (7, 4, 2):
@@ -284,7 +282,160 @@ def rebuild_solid(mesh, max_cells=6e7):
                 break
     if out is None:
         out = orient(tidy(trimesh.Trimesh(verts, faces, process=True)))
-    return out, pitch
+    return out
+
+
+def rebuild_solid(mesh, max_cells=6e7):
+    """Heavy-duty fix: re-create the part as one clean solid.
+
+    Edges get softened by about half the detail size, which is far below
+    what a 0.4 mm nozzle can print.
+    """
+    occ, lo, cell = occupancy(mesh, max_cells)
+    if not occ.any():
+        return None, float(cell.max())
+    keep_faces = max(100_000, 3 * len(mesh.faces))
+    return surface_from_grid(occ, lo, cell, keep_faces), float(cell.max())
+
+
+def hollow(mesh, wall, hole=3.0):
+    """Hollow a solid part to `wall` mm and drill a drain and a vent hole
+    into every hollow, so resin can get out. Returns (mesh, info) or
+    (None, reason)."""
+    from scipy import ndimage
+
+    if not mesh.is_watertight:
+        return None, "the part isn't a closed solid"
+    solid_ml = mesh.volume / 1000
+    occ, lo, cell = occupancy(mesh, max_cells=3e7, min_pitch=wall / 4)
+    if cell.max() > wall / 2:
+        print(f"  (Part is large, so the wall is accurate to about {cell.max():.1f} mm.)")
+    dist = ndimage.distance_transform_edt(np.pad(occ, 1), sampling=cell)[1:-1, 1:-1, 1:-1]
+    inner = dist > wall
+    del dist
+    labels, n = ndimage.label(inner)
+    if n == 0:
+        return None, f"no part of it is thicker than {2 * wall:g} mm, so there's nothing to hollow"
+    # Skip specks too small to matter.
+    sizes = ndimage.sum(inner, labels, range(1, n + 1)) * np.prod(cell)
+    keep_ids = [i + 1 for i, v in enumerate(sizes) if v >= max(20.0, (2 * wall) ** 3)]
+    if not keep_ids:
+        return None, "the thick areas are too small to be worth hollowing"
+    inner = np.isin(labels, keep_ids)
+    core = surface_from_grid(inner, lo, cell, keep_faces=60_000)
+    cutters = [core]
+    holes = []
+    for cav in core.split(only_watertight=False):
+        low = cav.vertices[np.argmin(cav.vertices[:, 2])]
+        high = cav.vertices[np.argmax(cav.vertices[:, 2])]
+        for kind, p in (("drain", low), ("vent", high)):
+            q = trimesh.proximity.closest_point(mesh, [p])[0][0]
+            d = q - p
+            length = np.linalg.norm(d)
+            d = d / length if length > 1e-6 else np.array([0, 0, -1.0 if kind == "drain" else 1.0])
+            seg = np.array([p - d * 1.0, q + d * 1.0])
+            cutters.append(trimesh.creation.cylinder(radius=hole / 2, segment=seg, sections=24))
+            holes.append((kind, q))
+    out = trimesh.boolean.difference([mesh] + cutters, engine="manifold")
+    out = orient(tidy(out))
+    if not out.is_watertight:
+        return None, "the hollowed result didn't come out clean"
+    info = {"before_ml": solid_ml, "after_ml": out.volume / 1000,
+            "hollows": len(holes) // 2, "holes": holes, "cell": float(cell.max())}
+    return out, info
+
+
+def _fibonacci_dirs(n=500):
+    i = np.arange(n) + 0.5
+    phi = np.arccos(1 - 2 * i / n)
+    theta = np.pi * (1 + 5 ** 0.5) * i
+    d = np.c_[np.cos(theta) * np.sin(phi), np.sin(theta) * np.sin(phi), np.cos(phi)]
+    return np.vstack([np.eye(3), -np.eye(3), d])
+
+
+def support_scores(mesh, ups, resin):
+    """Rough 'how much support would this need' for each up-direction (mm²)."""
+    normals, areas = mesh.face_normals, mesh.area_faces
+    cents, verts = mesh.triangles_center, mesh.vertices
+    scores = np.empty(len(ups))
+    for k in range(0, len(ups), 40):
+        U = ups[k:k + 40].T
+        nz = normals @ U                      # how much each face points up
+        h = cents @ U - (verts @ U).min(axis=0)  # height above the plate
+        if resin:
+            # Resin: down-facing areas need supports, and big flat areas
+            # parallel to the screen cause suction and failed layers.
+            sc = (areas[:, None] * (nz < -0.5)).sum(0) + 0.5 * (areas[:, None] * (np.abs(nz) > 0.98)).sum(0)
+        else:
+            over = (nz < -0.707) & (h > 0.3)   # steeper than 45° and off the bed
+            base = (nz < -0.999) & (h <= 0.3)   # flat on the bed: good grip
+            sc = (areas[:, None] * over).sum(0) - 0.1 * (areas[:, None] * base).sum(0)
+        scores[k:k + 40] = sc
+    return scores
+
+
+def best_orientation(mesh, resin):
+    """Find the rotation that needs the least support. Returns (matrix, info)."""
+    ups = _fibonacci_dirs()
+    scores = support_scores(mesh, ups, resin)
+    now = support_scores(mesh, np.array([[0, 0, 1.0]]), resin)[0]
+    best = int(np.argmin(scores))
+    # Express it as "turn around X, then around Y", easy to type into a slicer.
+    ux, uy, uz = ups[best]
+    a = np.arctan2(uy, uz)
+    b = np.arctan2(-ux, np.hypot(uy, uz))
+    R = (trimesh.transformations.rotation_matrix(b, [0, 1, 0])
+         @ trimesh.transformations.rotation_matrix(a, [1, 0, 0]))
+    return R, {"now": now, "best": scores[best],
+               "angles": (np.degrees(a) + 0.0, np.degrees(b) + 0.0)}
+
+
+def report_orientation(mesh, resin):
+    with step("Trying 500 orientations"):
+        R, o = best_orientation(mesh, resin)
+    gain = o["now"] - o["best"]
+    if gain < max(0.1 * abs(o["now"]), 50):
+        print("  ✓ Orientation: the current one is already about as good as it gets.")
+        return None
+    rx, ry = o["angles"]
+    what = "support / suction score" if resin else "area needing support"
+    print(f"  Orientation: rotating {rx:.0f}° around X, then {ry:.0f}° around Y, cuts the {what}"
+          f" from ~{max(o['now'], 0) / 100:.0f} cm² to ~{max(o['best'], 0) / 100:.0f} cm².")
+    return R
+
+
+def post_process(mesh, opts, can_rotate):
+    """Optional extras after repair: orientation, then hollowing (so the
+    drain holes end up at the bottom of the final orientation).
+    Returns (mesh, changed)."""
+    changed = False
+    if opts.get("orient"):
+        R = report_orientation(mesh, opts.get("resin", False))
+        if R is not None:
+            if can_rotate:
+                mesh = mesh.copy()
+                mesh.apply_transform(R)
+                lo, hi = mesh.bounds
+                mesh.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])
+                print("  Applied that rotation to the saved file.")
+                changed = True
+            else:
+                print("  (Not applied inside a 3MF: type those angles into your slicer's rotate tool,"
+                      " or use --stl to get a rotated STL.)")
+    if opts.get("hollow"):
+        wall = opts["hollow"]
+        with step(f"Hollowing to {wall:g} mm walls"):
+            out, info = hollow(mesh, wall)
+        if out is None:
+            print(f"  Didn't hollow: {info}.")
+        else:
+            saved = info["before_ml"] - info["after_ml"]
+            print(f"  Hollowed: {info['before_ml']:.1f} ml → {info['after_ml']:.1f} ml of resin"
+                  f" (saves {saved:.1f} ml, {saved / info['before_ml']:.0%}).")
+            for kind, q in info["holes"]:
+                print(f"    {kind} hole at x={q[0]:.0f} y={q[1]:.0f} z={q[2]:.0f}")
+            mesh, changed = out, True
+    return mesh, changed
 
 
 def orient(mesh):
@@ -350,14 +501,16 @@ def finish(after, out):
     return ok
 
 
-def fix_mesh_file(path, out, force_rebuild):
+def fix_mesh_file(path, out, opts):
     with step("Loading file"):
         mesh = trimesh.load(path, force="mesh", process=True)
-    fixed = repair(mesh, force_rebuild)
+    fixed = repair(mesh, opts["rebuild"])
     if fixed is None:
         print("  Original left untouched.")
         return False
-    if getattr(fixed, "already_clean", False):
+    was_clean = getattr(fixed, "already_clean", False)
+    fixed, changed = post_process(fixed, opts, can_rotate=True)
+    if was_clean and not changed:
         print("✓ Nothing to fix, so no new file was written.")
         return "clean"
     with step("Saving"):
@@ -403,7 +556,7 @@ def _write_mesh(obj, mesh):
             etree.SubElement(holder, child_tag, fmt(r))
 
 
-def fix_3mf(path, out, force_rebuild):
+def fix_3mf(path, out, opts):
     """Repair every part inside a 3MF, keeping plates and settings."""
     import zipfile
     from lxml import etree
@@ -422,12 +575,14 @@ def fix_3mf(path, out, force_rebuild):
         for obj in objs:
             part += 1
             print(f"\n  ── Part {part} of {total} ──")
-            fixed = repair(_read_mesh(obj), force_rebuild)
+            fixed = repair(_read_mesh(obj), opts["rebuild"])
             if fixed is None:
                 ok_all = False
                 print("  Left this part as it was.")
                 continue
-            if getattr(fixed, "already_clean", False):
+            was_clean = getattr(fixed, "already_clean", False)
+            fixed, extra = post_process(fixed, opts, can_rotate=False)
+            if was_clean and not extra:
                 continue
             changed = True
             fixed = tidy(fixed)
@@ -558,18 +713,21 @@ def fix_file(path, opts):
     print(f"\n▶ {path.name}")
     try:
         if opts["check"]:
-            return check_file(path, opts["printer"], opts["resin"])
+            res = check_file(path, opts["printer"], opts["resin"])
+            if opts["orient"] and res["status"] == "clean":
+                report_orientation(tidy(trimesh.load(path, force="mesh", process=True)), opts["resin"])
+            return res
         if path.suffix.lower() == ".3mf" and not opts["stl"]:
             out = path.with_name(path.stem + "_fixed.3mf")
             try:
-                ok = fix_3mf(path, out, opts["rebuild"])
+                ok = fix_3mf(path, out, opts)
             except Exception as e:
                 print(f"  Couldn't edit this 3MF in place ({e}); saving an STL instead.")
                 out = path.with_name(path.stem + "_fixed.stl")
-                ok = fix_mesh_file(path, out, opts["rebuild"])
+                ok = fix_mesh_file(path, out, opts)
         else:
             out = path.with_name(path.stem + "_fixed.stl")
-            ok = fix_mesh_file(path, out, opts["rebuild"])
+            ok = fix_mesh_file(path, out, opts)
         notes = []
         target = path if ok == "clean" else out
         if target.exists():
@@ -598,7 +756,7 @@ def expand(args):
 
 # ---------- self-update ----------
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 # Where `stlfix --update` gets the newest version.
 UPDATE_URL = os.environ.get(
     "STLFIX_UPDATE_URL", "https://gitlab.com/bathiggs/stlfix/-/raw/main/stlfix.py")
@@ -651,6 +809,10 @@ Options:
   --resin     check for the Photon: trapped resin pockets, drain holes, its bed size
   --stl       from a 3MF, save a plain STL instead
   --rebuild   skip the quick patch and rebuild as one solid
+  --hollow 2  hollow the part to 2 mm walls (any number) and drill a drain and
+              a vent hole into each hollow. Saves resin; meant for resin prints.
+  --orient    find the rotation that needs the least support (use with --resin
+              for resin printing) and apply it to the saved STL
   --update    get the newest version of stlfix
   --version   show the version
 
@@ -659,8 +821,34 @@ The original file is never changed."""
 
 def main():
     args = sys.argv[1:]
+    hollow_mm = None
+    rest = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--hollow" or a.startswith("--hollow="):
+            val = a.split("=", 1)[1] if "=" in a else None
+            if val is None and i + 1 < len(args):
+                try:
+                    float(args[i + 1])
+                    val = args[i + 1]
+                    i += 1
+                except ValueError:
+                    pass
+            try:
+                hollow_mm = float(val) if val is not None else 2.0
+            except ValueError:
+                print(f"--hollow needs a wall thickness in mm, like --hollow 2 (got {val}).")
+                sys.exit(2)
+            if not 0.5 <= hollow_mm <= 20:
+                print("Pick a wall thickness between 0.5 and 20 mm.")
+                sys.exit(2)
+        else:
+            rest.append(a)
+        i += 1
+    args = rest
     flags = {a for a in args if a.startswith("--")}
-    if not args or flags & {"-h", "--help"} or "-h" in args:
+    if not sys.argv[1:] or flags & {"-h", "--help"} or "-h" in args:
         print(HELP.format(v=__version__))
         sys.exit(0 if args else 1)
     if "--version" in flags:
@@ -668,13 +856,17 @@ def main():
         sys.exit(0)
     if "--update" in flags:
         sys.exit(self_update())
-    known = {"--check", "--resin", "--stl", "--rebuild"}
+    known = {"--check", "--resin", "--stl", "--rebuild", "--orient"}
     unknown = flags - known
     if unknown:
         print(f"Unknown option {', '.join(sorted(unknown))}. Run stlfix --help.")
         sys.exit(2)
     opts = {"check": "--check" in flags, "resin": "--resin" in flags,
-            "stl": "--stl" in flags, "rebuild": "--rebuild" in flags}
+            "stl": "--stl" in flags, "rebuild": "--rebuild" in flags,
+            "orient": "--orient" in flags, "hollow": hollow_mm}
+    if hollow_mm and opts["check"]:
+        print("--hollow changes the model, so it can't be combined with --check.")
+        sys.exit(2)
     opts["printer"] = "photon" if opts["resin"] else "x1c"
     files = expand([a for a in args if not a.startswith("--")])
     if not files:
