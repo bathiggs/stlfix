@@ -4,11 +4,11 @@ All notable changes to stlfix are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-13
 
 ### Added
-- README: a "Why stlfix?" section, status badges, credits (including that stlfix is written
-  with Claude's help) and a privacy note.
+- README: a "Why stlfix?" section (including why it avoids copyleft dependencies), status
+  badges, credits (including that stlfix is written with Claude's help) and a privacy note.
 - `requirements.txt` with tested, pinned dependency versions, used by the installer and CI.
 - `CONTRIBUTING.md`.
 

@@ -41,6 +41,13 @@ Plenty of tools can repair a mesh. stlfix was built for the cases where they fal
   script or a CI job.
 - **It does one thing.** No orienting, supporting or slicing; your slicer already does those well.
   stlfix only makes sure the mesh you hand your slicer is valid.
+- **It's permissively licensed all the way down.** stlfix is MIT, and every library it installs is MIT, BSD, Apache-2.0
+  or MPL-2.0. Early versions used a popular repair library licensed under the AGPL, a
+  copyleft license that would have passed its obligations on to anyone building stlfix into
+  their own app or service. Rather than accept that, stlfix now closes holes with its own
+  deliberately simple code, written from scratch without reference to that library (a fan of
+  triangles across each hole), and hands anything harder to its rebuild step. You can embed it, bundle it or ship
+  it without license surprises.
 
 ## How it repairs
 

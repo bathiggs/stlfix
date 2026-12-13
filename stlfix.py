@@ -578,7 +578,7 @@ def expand(args):
 
 # ---------- self-update ----------
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"
 # Where `stlfix --update` gets the newest version.
 UPDATE_URL = os.environ.get(
     "STLFIX_UPDATE_URL", "https://gitlab.com/bathiggs/stlfix/-/raw/main/stlfix.py")
