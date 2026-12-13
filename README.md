@@ -1,72 +1,107 @@
 # stlfix
 
-A small command-line tool that repairs 3D-printing models that slicers like Bambu Studio flag
-("non-manifold edges", "reversed faces", holes) and points out printing problems.
+Repair broken 3D-printing meshes from the command line.
 
-Fixes non-manifold edges, reversed (flipped) faces, inside-out parts and small holes,
-removes stray loose triangles, and merges overlapping pieces (like a filler cube) into one clean solid.
-Your original file is never changed; you get `name_fixed.stl` next to it.
-Reads `.stl`, `.3mf` and `.obj`. A 3MF comes back as a 3MF (`name_fixed.3mf`) with your
-plates, print settings and filament choices kept. Add `--stl` if you want a plain STL instead.
+`stlfix` does one thing: it takes a model that your slicer flags with errors such as
+*non-manifold edges*, *reversed faces* or *open edges* and writes a clean, watertight copy.
+It works with any slicer (Bambu Studio, PrusaSlicer, OrcaSlicer, Cura, Chitubox, Lychee, …)
+and any printer, FDM or resin.
 
-It first tries an exact patch-up. If the mesh is too tangled for that (common after
-a cut plus a Mesh Boolean), it rebuilds the part as one clean solid. The rebuilt
-part stays within about 0.05 mm of the original. Add `--rebuild` to go straight to that step.
+- Reads **STL**, **3MF** and **OBJ**. A 3MF comes back as a 3MF with everything else in it
+  (plates, settings, other parts) kept.
+- Fixes flipped and inside-out faces, holes, stray triangles, and overlapping parts. It also
+  fixes the badly shredded meshes that cuts and booleans can leave behind.
+- Keeps intentional hollows hollow.
+- Never modifies the input file.
 
-## Install (macOS)
-Paste this into Terminal:
-```
+## How it repairs
+
+1. **Patch-up (exact).** Closes holes, fixes face direction, drops loose scraps, and merges
+   overlapping pieces into one solid. The shape is unchanged.
+2. **Rebuild (fallback).** If the mesh is too tangled to patch, it works out what is inside the
+   part and wraps a fresh surface around it. The result stays within about 0.05 mm of the
+   original on typical parts, well below what printers can resolve. Use `--rebuild` to force this step.
+
+Each saved file is read back and re-checked before stlfix reports success.
+
+## Install (macOS or Linux)
+
+```sh
 curl -fsSL https://gitlab.com/bathiggs/stlfix/-/raw/main/install-stlfix.sh | sh
 ```
-If macOS pops up "install command line developer tools", click Install, wait, then paste the line again.
-When it finishes, open a new Terminal window (or run `source ~/.zshrc`).
 
-Everything lives in `~/.stlfix` (its own private Python, so your system Python isn't touched),
-plus one `alias stlfix=` line in `~/.zshrc`.
+This creates a private Python environment in `~/.stlfix` (your system Python is untouched) and a
+`stlfix` command in `~/.local/bin`, which is added to your `PATH` if needed. Open a new terminal
+afterwards. On macOS, if you're asked to install the command line developer tools, click Install
+and run the line again. On Linux you need `python3` with `venv` (e.g. `sudo apt install python3-venv`).
 
-Later, `stlfix --update` gets the newest version.
+Windows isn't supported directly; it should work under WSL.
 
-## Use
+## Usage
+
 ```
-stlfix ~/Downloads/vent.stl              fix one file
-stlfix ~/Downloads/vent.3mf              fix inside a 3MF (plates and settings kept)
-stlfix ~/Downloads/models                fix every .stl/.3mf/.obj in a folder
-stlfix --check ~/Downloads/models        just report, don't write anything
-stlfix --resin ~/Downloads/mini.stl      resin checks for the Photon
-stlfix --resin --hollow 2 --orient mini.stl   hollow to 2 mm walls, add drain holes, best tilt
-stlfix --update                          get the newest version
-stlfix --help                            all options
+stlfix [options] FILE|FOLDER ...
 ```
-Tip: type `stlfix `, then drag a file or folder from Finder into the Terminal window.
 
-What it tells you:
-- **Before / After**: the mesh problems found and whether they're gone. ✓ means clean.
-- **Printability notes**: the part is too big for the bed (X1C, or the Photon with `--resin`),
-  or has walls thinner than the printer handles well (0.8 mm FDM, 0.4 mm resin), with where the thinnest spot is.
-- **Resin mode** also finds sealed hollows that would trap liquid resin, and suggests where to put
-  a drain hole and a vent hole.
-- With several files, a summary table at the end.
+```sh
+stlfix part.stl              # writes part_fixed.stl
+stlfix part.3mf              # writes part_fixed.3mf
+stlfix ~/models              # every .stl/.3mf/.obj in the folder
+stlfix -o clean.stl part.stl # choose the output name
+stlfix --check ~/models      # report only, write nothing
+```
 
-Extras:
-- **`--hollow 2`** hollows a solid part to 2 mm walls (any thickness from 0.5 to 20) and drills
-  a 3 mm drain hole at the bottom of each hollow and a vent hole at the top. It tells you how much
-  resin that saves. Meant for resin printing; FDM slicers already use infill.
-- **`--orient`** tries 500 rotations and picks the one that needs the least support. FDM favours
-  laying big flat faces on the bed. With `--resin` it favours a tilt that avoids big flat layers (suction).
-  For STLs the rotation is applied to the saved file. For 3MFs it prints the angles to type into your slicer.
+| Option | |
+|---|---|
+| `-c`, `--check` | report problems only; write nothing |
+| `-o`, `--output F` | output file (single input only) |
+| `-q`, `--quiet` | no progress or details, only result lines and errors |
+| `--stl` | from a 3MF, write a plain STL instead |
+| `--rebuild` | skip the patch-up and rebuild as one solid |
+| `--update` | replace stlfix with the newest version from this repo |
+| `--version`, `-h`/`--help` | |
 
-Files that are already clean are left alone, with no `_fixed` copy written.
+### Output and exit status
+
+Progress and details go to **stderr**. Each input gets one tab-separated line on **stdout**:
+
+```
+STATUS	INPUT	OUTPUT
+```
+
+`STATUS` is `clean`, `fixed`, `broken` (with `--check`), `partial`, `failed` or `missing`.
+`OUTPUT` is the file written, or `-`.
+
+Exit status: `0` if everything is clean or fixed, `1` if anything is still broken, failed or
+missing, and `2` for usage errors. That makes it easy to script:
+
+```sh
+stlfix -q --check ~/Downloads | grep -v '^clean'   # which downloads need repair?
+find . -name '*.stl' -exec stlfix -q {} +          # fix a whole tree
+```
+
+### Things stlfix deliberately doesn't do
+
+Orientation, supports, hollowing, drain holes, bed fitting and slicing belong to your slicer,
+and every major slicer already does them well. stlfix just makes sure the mesh it receives is valid.
 
 ## Development
-Tests live in `tests/` and run automatically on GitLab on every push (see `.gitlab-ci.yml`).
-To run them yourself: `~/.stlfix/bin/python -m pip install pytest && ~/.stlfix/bin/python -m pytest -q tests`
+
+Tests live in `tests/` and run on GitLab CI on every push (`.gitlab-ci.yml`). To run them locally:
+
+```sh
+~/.stlfix/bin/python -m pip install pytest
+~/.stlfix/bin/python -m pytest -q tests
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed between versions.
 
 ## Uninstall
-`rm -rf ~/.stlfix` and delete the `alias stlfix=` line from `~/.zshrc`.
 
-## Requirements
-macOS (or Linux) with Python 3 and an internet connection for the first install. The installer sets up its own private copy of everything it needs
-in `~/.stlfix`, so it doesn't touch your system Python.
+```sh
+rm -rf ~/.stlfix ~/.local/bin/stlfix
+```
 
 ## License
+
 MIT. See `LICENSE`.

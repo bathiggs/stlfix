@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to stlfix are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [2.0.0] - 2026-12-13
+
+stlfix now focuses on one job: repairing meshes, for any slicer and any printer.
+
+### Removed
+- `--hollow` and `--orient`. Hollowing, drain holes and orientation are built into
+  Chitubox, Lychee, Bambu Studio, PrusaSlicer and OrcaSlicer.
+- `--resin` and the printability notes (bed size, thin walls, trapped-resin hints). These
+  were tied to specific printers, and slicers already check them.
+
+### Added
+- `-o`/`--output` to choose the output file.
+- `-q`/`--quiet` for scripts.
+- Short options `-c` (`--check`) and `-h` (`--help`).
+- One tab-separated result line per input on stdout (`STATUS INPUT OUTPUT`). Progress and
+  details now go to stderr.
+- Documented exit codes: 0 all good, 1 something still broken, 2 usage error.
+
+### Changed
+- The installer now works on macOS and Linux with zsh, bash, fish or sh. It installs a real
+  `stlfix` command in `~/.local/bin` instead of a shell alias, so it also works from scripts,
+  `find -exec` and `xargs`. The old alias is removed automatically.
+- The progress spinner only appears in an interactive terminal.
+
+## [1.2.0] - 2026-12-13
+
+### Added
+- `--hollow` and `--orient` (removed again in 2.0.0).
+- A test suite (`tests/`) and GitLab CI that runs it on every push.
+
+## [1.1.0] - 2026-12-13
+
+First public release.
+
+### Added
+- Repair of STL, 3MF and OBJ files: flipped faces, holes, stray triangles, overlapping parts,
+  and a rebuild fallback for shredded meshes.
+- 3MF files are repaired in place, keeping plates and settings.
+- `--check`, folder mode, `--stl`, `--rebuild` and `--update`.

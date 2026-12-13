@@ -113,7 +113,7 @@ def test_check_mode_writes_nothing(tmp_path):
     trimesh.creation.box(extents=[10, 10, 10]).export(tmp_path / "good.stl")
     r = run("--check", tmp_path)
     assert r.returncode == 1  # one file needs repair
-    assert "Summary" in r.stdout
+    assert sorted(line.split("\t")[0] for line in r.stdout.splitlines()) == ["broken", "clean"]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bad.stl", "good.stl"]
 
 
@@ -125,57 +125,31 @@ def test_folder_mode_fixes_everything(tmp_path):
     assert (tmp_path / "a_fixed.stl").exists() and (tmp_path / "b_fixed.stl").exists()
 
 
-def test_bed_size_and_thin_walls():
-    big = trimesh.creation.box(extents=[400, 20, 10])
-    assert any("Too big" in n for n in stlfix.analyze(big, "x1c", False))
-    outer = trimesh.creation.box(extents=[40, 40, 30])
-    inner = trimesh.creation.box(extents=[39, 39, 30])
-    inner.apply_translation([0, 0, 1])
-    cup = trimesh.boolean.difference([outer, inner], engine="manifold")
-    assert any("Thin walls" in n for n in stlfix.analyze(cup, "x1c", False))
+def test_stdout_is_one_line_per_file_and_quiet_mode(tmp_path):
+    broken_box().export(tmp_path / "a.stl")
+    trimesh.creation.box(extents=[10, 10, 10]).export(tmp_path / "b.stl")
+    r = run("-q", tmp_path / "a.stl", tmp_path / "b.stl", tmp_path / "missing.stl")
+    lines = [line.split("\t") for line in r.stdout.strip().splitlines()]
+    assert [l[0] for l in lines] == ["fixed", "clean", "missing"]
+    assert lines[0][2].endswith("a_fixed.stl") and lines[1][2] == "-"
+    assert r.stderr.strip().startswith("stlfix: can't find")  # errors still show with -q
+    assert len(r.stderr.strip().splitlines()) == 1
+    assert r.returncode == 1  # because one input was missing
 
 
-def test_resin_finds_trapped_pocket():
-    outer = trimesh.creation.icosphere(3, 20)
-    inner = trimesh.creation.icosphere(3, 15)
-    inner.invert()
-    notes = stlfix.analyze(trimesh.util.concatenate([outer, inner]), "photon", True)
-    assert any("Trapped resin" in n for n in notes)
+def test_output_option(tmp_path):
+    broken_box().export(tmp_path / "in.stl")
+    out = tmp_path / "sub" / "out.stl"
+    out.parent.mkdir()
+    r = run("-o", out, tmp_path / "in.stl")
+    assert r.returncode == 0, r.stderr
+    assert clean(trimesh.load(out))
+    assert run("-o", out, tmp_path / "in.stl", tmp_path / "in.stl").returncode == 2
 
 
-# ---------- hollow and orient ----------
-
-def test_hollow_saves_resin_and_drains():
-    ball = trimesh.creation.icosphere(4, 20)
-    out, info = stlfix.hollow(ball, 2.0)
-    assert out is not None, info
-    assert clean(out)
-    assert info["after_ml"] < 0.4 * info["before_ml"]
-    assert info["hollows"] == 1 and len(info["holes"]) == 2
-    # holes open the hollow, so nothing is sealed inside
-    assert stlfix.report(out)["hollow pockets"] == 0
-
-
-def test_hollow_refuses_thin_parts():
-    plate = trimesh.creation.box(extents=[30, 30, 3])
-    out, reason = stlfix.hollow(plate, 2.0)
-    assert out is None and "thicker" in reason
-
-
-def test_orient_lays_l_shape_flat():
-    wall = trimesh.creation.box(extents=[60, 5, 40])
-    wall.apply_translation([0, 0, 20])
-    roof = trimesh.creation.box(extents=[60, 30, 5])
-    roof.apply_translation([0, 15, 42.5])
-    L = trimesh.boolean.union([wall, roof], engine="manifold")
-    R, o = stlfix.best_orientation(L, resin=False)
-    assert o["best"] < 0.2 * o["now"]
-    # the rotation really points the chosen direction up
-    up = stlfix._fibonacci_dirs()[np.argmin(stlfix.support_scores(L, stlfix._fibonacci_dirs(), False))]
-    assert np.allclose(R[:3, :3] @ up, [0, 0, 1], atol=1e-6)
-
-
-def test_cli_options():
+def test_cli_usage_errors():
     assert run("--version").stdout.startswith("stlfix ")
-    assert run("--bogus").returncode == 2
-    assert run("--check", "--hollow", "2", "x.stl").returncode == 2
+    assert run("--help").returncode == 0
+    assert run().returncode == 2
+    assert run("--bogus", "x.stl").returncode == 2
+    assert run("--check", "-o", "y.stl", "x.stl").returncode == 2
