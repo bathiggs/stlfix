@@ -8,6 +8,7 @@ All notable changes to stlfix are listed here. The format follows
 
 ### Added
 - README: a "Known limitations" section.
+- README: a before/after example with Bambu Studio screenshots.
 
 ## [2.1.0] - 2026-12-13
 

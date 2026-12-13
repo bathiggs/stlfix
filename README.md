@@ -18,6 +18,41 @@ and any printer, FDM or resin.
 - Keeps intentional hollows hollow.
 - Never modifies the input file.
 
+## Before and after
+
+A 120 mm fan cover that was cut and filled in Bambu Studio. **Before**, the slicer reports
+2,714 non-manifold edges, 252 open edges and reversed faces, and asks for a third-party repair tool:
+
+![Bambu Studio showing 2714 non-manifold edges, 252 open edges and reversed faces](docs/before.png)
+
+stlfix finds the mesh too shredded to patch, so it rebuilds it:
+
+```
+$ stlfix outlet_cover.3mf
+▶ outlet_cover.3mf
+  Found 1 part(s) inside the 3MF.
+  Before:
+    open (hole) edges    1049
+    non-manifold edges   2702
+    watertight           False
+  This mesh is too tangled to patch, so rebuilding it as one clean solid.
+  ✓ Rebuilding solid (can take up to a minute) (12.4s)
+  Rebuilt at 0.10 mm detail.
+  After:
+    open (hole) edges    0
+    non-manifold edges   0
+    watertight           True
+fixed	outlet_cover.3mf	outlet_cover_fixed.3mf
+```
+
+**After**, no errors. Same size, screw holes intact, and the volume matches the intended
+part (57,203 mm³; the broken mesh's 59,437 mm³ was inflated by overlapping slivers):
+
+![Bambu Studio showing the repaired part with no errors](docs/after.png)
+
+(Output shortened. stlfix's own counts differ slightly from Bambu's because it first welds
+duplicate points and drops zero-size slivers.)
+
 ## Why stlfix?
 
 Plenty of tools can repair a mesh. stlfix was built for the cases where they fall short.
