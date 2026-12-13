@@ -8,9 +8,16 @@ All notable changes to stlfix are listed here. The format follows
 
 ### Added
 - README: a "Why stlfix?" section, status badges, credits (including that stlfix is written
-  with Claude's help), a privacy note and a licensing note about dependencies.
+  with Claude's help) and a privacy note.
 - `requirements.txt` with tested, pinned dependency versions, used by the installer and CI.
 - `CONTRIBUTING.md`.
+
+### Changed
+- Dropped the PyMeshFix dependency (AGPL-3.0). stlfix now closes holes with its own code,
+  so stlfix and all its dependencies are under permissive licenses. Holes too odd-shaped to
+  patch go to the rebuild step.
+- The rebuild step now straightens out flipped faces first, so it gives the right result on
+  meshes with mixed-up face directions.
 
 ## [2.0.1] - 2026-12-13
 

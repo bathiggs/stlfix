@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """stlfix: repair broken 3D-printing meshes. Run `stlfix --help` for usage."""
-import multiprocessing
 import os
 import sys
 import threading
@@ -10,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-import pymeshfix
 
 
 QUIET = False
@@ -118,41 +116,62 @@ def show(title, r):
 
 
 QUICK_BUDGET = 30  # seconds the quick repair may spend before switching methods
-_pool = None
 
 
-def _meshfix(v, f):
-    mf = pymeshfix.MeshFix(v, f)
-    mf.repair(joincomp=False, remove_smallest_components=False)
-    return np.asarray(mf.points), np.asarray(mf.faces)
+def fill_holes(mesh):
+    """Close each hole with a fan of triangles around its center.
+
+    Works for the typical holes in downloaded or exported models (a few
+    missing triangles, an open cap). Odd-shaped holes are left for the
+    rebuild step, which handles anything."""
+    edges = mesh.edges  # directed, as they appear in faces
+    key = np.sort(edges, axis=1)
+    _, inv, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    boundary = edges[counts[inv.ravel()] == 1]
+    if len(boundary) == 0:
+        return mesh
+    # The hole's own edges run the opposite way to the faces around it.
+    nxt = {}
+    for a, b in boundary:
+        if b in nxt:          # a vertex where two holes touch: too tricky here
+            return mesh
+        nxt[b] = a
+    verts = [mesh.vertices]
+    faces = [mesh.faces]
+    n = len(mesh.vertices)
+    seen = set()
+    for start in list(nxt):
+        if start in seen:
+            continue
+        loop, v = [], start
+        while v not in seen:
+            seen.add(v)
+            loop.append(v)
+            v = nxt.get(v)
+            if v is None:
+                return mesh   # not a closed loop
+        if v != start or len(loop) < 3:
+            return mesh
+        center = mesh.vertices[loop].mean(axis=0)
+        verts.append(center[None])
+        ring = np.array(loop)
+        faces.append(np.c_[ring, np.roll(ring, -1), np.full(len(ring), n)])
+        n += 1
+    return trimesh.Trimesh(np.vstack(verts), np.vstack(faces), process=True)
 
 
-def _run_meshfix(v, f, timeout):
-    """Run MeshFix in a helper process so a stuck piece can be abandoned."""
-    global _pool
-    if _pool is None:
-        _pool = multiprocessing.get_context("spawn").Pool(1)
-    job = _pool.apply_async(_meshfix, (v, f))
-    try:
-        return job.get(timeout=max(timeout, 1))
-    except multiprocessing.TimeoutError:
-        _pool.terminate()
-        _pool = None
-        return None
+def fix_body(body):
+    """Patch one separate body (shell): face direction and simple holes.
 
-
-def fix_body(body, deadline):
-    """Repair one separate body (shell)."""
+    Anything this can't close is left for the rebuild step."""
     if body.is_watertight and body.is_winding_consistent and body.volume > 0:
         return body  # already clean, leave it alone
-    res = _run_meshfix(np.asarray(body.vertices, dtype=float),
-                       np.asarray(body.faces, dtype=np.int32),
-                       deadline - time.time())
-    if res is None:
-        return body  # ran out of time; the caller will switch methods
-    fixed = trimesh.Trimesh(res[0], res[1], process=True)
-    if len(fixed.faces) == 0:
-        return body  # meshfix gave up; keep the original rather than lose it
+    fixed = body.copy()
+    trimesh.repair.fix_winding(fixed)
+    if not fixed.is_watertight:
+        fixed = fill_holes(tidy(fixed))
+        trimesh.repair.fix_winding(fixed)
+    tidy(fixed)
     trimesh.repair.fix_normals(fixed)
     if fixed.is_watertight and fixed.volume < 0:
         fixed.invert()
@@ -169,10 +188,11 @@ def quick_repair(mesh):
         if time.time() > deadline:
             return None
         with step(f"Repairing piece {n} of {len(bodies)}"):
-            fb = fix_body(b, deadline)
+            fb = fix_body(b)
         # A loose scrap (stray triangles that can't form a solid) is junk:
         # it can't print and it's what keeps the errors coming back.
-        if not fb.is_watertight and fb.area < 0.02 * total_area:
+        if (not fb.is_watertight and fb.area < 0.02 * total_area) or \
+                (fb.is_watertight and abs(fb.volume) < 1e-3):
             dropped += 1
             continue
         kept.append(fb)
@@ -304,13 +324,27 @@ def surface_from_grid(occ, lo, cell, keep_faces):
     return out
 
 
+def consistent_faces(mesh):
+    """Point every piece's faces outward (and hollows' faces inward), since
+    the inside test below counts which way each surface faces."""
+    pieces = []
+    for b, cavity in classify_bodies(mesh):
+        b = b.copy()
+        trimesh.repair.fix_winding(b)
+        vol = b.volume
+        if (vol < 0) != cavity and abs(vol) > 1e-9:
+            b.invert()
+        pieces.append(b)
+    return trimesh.util.concatenate(pieces) if pieces else mesh
+
+
 def rebuild_solid(mesh, max_cells=6e7):
     """Heavy-duty fix: re-create the part as one clean solid.
 
     Edges get softened by about half the detail size, which is far below
     what a 0.4 mm nozzle can print.
     """
-    occ, lo, cell = occupancy(mesh, max_cells)
+    occ, lo, cell = occupancy(consistent_faces(mesh), max_cells)
     if not occ.any():
         return None, float(cell.max())
     keep_faces = max(100_000, 3 * len(mesh.faces))

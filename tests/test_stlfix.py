@@ -71,6 +71,20 @@ def test_rebuild_handles_shredded_mesh():
     assert clean(stlfix.repair(shredded_box()))
 
 
+def test_rebuild_copes_with_flipped_faces():
+    fixed = stlfix.repair(broken_box(), force_rebuild=True)
+    assert clean(fixed)
+    assert fixed.volume == pytest.approx(40 * 20 * 10 + 5 * 10 * 10, rel=0.01)
+
+
+def test_fills_a_larger_hole():
+    ball = trimesh.creation.icosphere(3, 10)
+    holed = trimesh.Trimesh(ball.vertices, ball.faces[6:])
+    fixed = stlfix.repair(holed)
+    assert clean(fixed)
+    assert fixed.volume == pytest.approx(ball.volume, rel=0.01)
+
+
 def test_hollow_pocket_stays_hollow():
     outer = trimesh.creation.icosphere(3, 20)
     inner = trimesh.creation.icosphere(3, 15)  # wrongly facing outward

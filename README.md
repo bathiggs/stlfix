@@ -164,7 +164,6 @@ automated test suite before release.
 
 It stands on the shoulders of these libraries:
 [trimesh](https://trimesh.org) (MIT),
-[PyMeshFix](https://github.com/pyvista/pymeshfix) / MeshFix by Marco Attene (AGPL-3.0),
 [Manifold](https://github.com/elalish/manifold) (Apache-2.0),
 [scikit-image](https://scikit-image.org) (BSD),
 [fast-simplification](https://github.com/pyvista/fast-simplification) (MIT),
@@ -172,6 +171,5 @@ NumPy, SciPy, lxml, Rtree and NetworkX.
 
 ## License
 
-stlfix's own code is MIT licensed (see `LICENSE`). Note that it uses PyMeshFix, which is
-AGPL-3.0, so the installed program as a whole falls under the AGPL's terms when you
-redistribute it.
+MIT. See `LICENSE`. All of stlfix's dependencies use permissive licenses
+(MIT, BSD, Apache-2.0, and MPL-2.0 for the certificate bundle).
