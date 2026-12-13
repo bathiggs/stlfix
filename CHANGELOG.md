@@ -6,6 +6,13 @@ All notable changes to stlfix are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-13
+
+### Added
+- PyPI releases now carry signed provenance (PyPI attestations), so anyone can check that a
+  download was built by this project's GitLab pipeline from a specific commit.
+- README: a note that the GitHub repository is a read-only mirror.
+
 ## [2.2.0] - 2026-12-13
 
 ### Added

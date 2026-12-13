@@ -211,6 +211,9 @@ If stlfix can't fix a file, or the result looks wrong, please
 [open an issue](https://gitlab.com/bathiggs/stlfix/-/issues/new). Include the slicer's error
 message and the stlfix output, and attach the file if you can share it.
 
+stlfix lives on [GitLab](https://gitlab.com/bathiggs/stlfix). The
+[GitHub copy](https://github.com/bathiggs/stlfix) is a read-only mirror, so please file issues on GitLab.
+
 ## Privacy
 
 stlfix works entirely on your computer. It never uploads your models. The only time it goes

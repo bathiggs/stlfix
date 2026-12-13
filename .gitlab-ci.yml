@@ -1,6 +1,6 @@
 # Runs the test suite on every push. Pushing a tag like v2.2.0 also builds
 # the package and publishes it to PyPI (via PyPI Trusted Publishing, so no
-# password or token is stored anywhere).
+# password or token is stored anywhere), with signed provenance.
 stages: [test, build, publish]
 
 test:
@@ -38,6 +38,11 @@ publish:
   id_tokens:
     PYPI_ID_TOKEN:
       aud: pypi
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
   script:
-    - pip install --quiet --disable-pip-version-check twine
-    - twine upload --non-interactive dist/*
+    - pip install --quiet --disable-pip-version-check twine pypi-attestations
+    # Sign each file with this pipeline's identity (Sigstore), so PyPI can
+    # show where it was built ("provenance").
+    - python -m pypi_attestations sign dist/*
+    - twine upload --non-interactive --attestations dist/*
