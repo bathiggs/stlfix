@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*_fixed.stl
+*_fixed.3mf
+.DS_Store
